@@ -236,6 +236,11 @@ Dettagli che ci sono costati tempo, se vuoi riusare il codice:
 - Il telecomando simula mouse e tastiera (vedi sopra) e non "capisce" la pagina: clicca dove tocchi.
 - L'interfaccia è solo in italiano.
 
+## Licenza
+
+[MIT](LICENSE): puoi usare, modificare e ridistribuire il codice liberamente, mantenendo
+l'avviso di copyright. Nessuna garanzia.
+
 ## Note
 
 Trasmetti solo contenuti che hai il diritto di guardare. TVCast non è affiliato a Samsung né ad altri
