@@ -8,6 +8,8 @@ e si può comandare anche dal telefono.
   <img src="docs/app.png" width="420" alt="Finestra principale di TVCast">
   &nbsp;&nbsp;
   <img src="docs/remote.png" width="300" alt="Telecomando dal telefono">
+  &nbsp;&nbsp;
+  <img src="docs/links.png" width="300" alt="Elenco dei link della pagina sul telefono">
 </p>
 
 ---
@@ -46,6 +48,8 @@ e si può comandare anche dal telefono.
   trasmessa; **tocchi un punto e il PC ci clicca**. Ci sono anche play/pausa, avanti/indietro,
   scorrimento, ricarica, volume, una barra per gli indirizzi e il pulsante
   "Sulla TV: solo player / pagina intera" per navigare e poi tornare al video.
+- **Link della pagina sul telefono**: l'elenco di tutti i link della pagina trasmessa (anche quelli
+  fuori vista), con ricerca; tocchi un link e il browser lo apre, senza scrollare né mirare.
 - Encoder hardware se disponibile (NVIDIA NVENC, Intel Quick Sync, AMD AMF), altrimenti x264.
 
 ## Requisiti
@@ -188,6 +192,14 @@ Cosa sapere:
 - Clic e tasti sono **simulati**: per funzionare, la finestra viene portata in primo piano sul PC e il
   puntatore del mouse si sposta davvero. Se in quel momento qualcuno sta usando il PC, se ne accorge.
 - L'anteprima si aggiorna circa una volta al secondo.
+- **🔗 Link della pagina** legge i link tramite l'accessibilità di Windows (UI Automation), la stessa
+  usata dai lettori di schermo: niente estensioni da installare. Su una pagina con ~140 link la prima
+  lettura richiede circa 1 secondo. Toccando un link, il browser lo apre in background; se il link non
+  si lascia "attivare", TVCast ne digita l'indirizzo nella barra del browser.
+  Provato in lettura con Chrome; **l'apertura dei link non è ancora stata provata**. Con altri browser
+  (Edge, Firefox) dovrebbe funzionare ma non è stato verificato.
+- Dopo aver cambiato pagina, il player potrebbe essere in un'altra posizione: usa
+  "Sulla TV: pagina intera" e rifai il ritaglio se serve.
 - **Sicurezza**: la pagina è protetta solo da una chiave casuale nell'indirizzo e passa in **HTTP non
   cifrato** sulla rete locale. Chi ha l'indirizzo (o intercetta il traffico della rete) può muovere
   mouse e tastiera del PC. Usalo solo su reti di cui ti fidi e disattivalo se non ti serve
@@ -220,6 +232,7 @@ Dettagli che ci sono costati tempo, se vuoi riusare il codice:
 | `tvcast/core.py` | ricerca TV, controllo UPnP, FFmpeg, server dello stream |
 | `tvcast/app.py` | interfaccia e icona nella barra |
 | `tvcast/remote.py` | telecomando dal telefono |
+| `tvcast/links.py` | lettura e apertura dei link della pagina (UI Automation) |
 | `tvcast/picker.py` | selezione dell'area |
 | `tvcast/winutil.py` | funzioni Windows (monitor, finestre, cattura, input simulato) |
 | `%APPDATA%\TVCast\config.json` | impostazioni (compresa la chiave del telecomando) |

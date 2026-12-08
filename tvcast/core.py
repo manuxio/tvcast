@@ -260,7 +260,7 @@ def capture_spec(o):
     from . import winutil
     fps = int(o["fps"])
     if o["mode"] == "window":
-        hwnd = winutil.find_window(o["window"])
+        hwnd = o.get("hwnd") if winutil.is_window(o.get("hwnd")) else winutil.find_window(o["window"])
         if not hwnd:
             raise RuntimeError(f"finestra non trovata: {o['window']}")
         if winutil.is_minimized(hwnd):

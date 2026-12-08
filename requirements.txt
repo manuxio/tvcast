@@ -1,6 +1,7 @@
-﻿pystray
+pystray
 pillow
 psutil
 sv-ttk
 pyaudiowpatch
 qrcode
+comtypes

@@ -98,6 +98,10 @@ def bring_to_front(hwnd):
     user32.SetForegroundWindow(hwnd)
 
 
+def is_window(hwnd):
+    return bool(hwnd) and bool(user32.IsWindow(hwnd))
+
+
 def is_minimized(hwnd):
     return bool(user32.IsIconic(hwnd))
 

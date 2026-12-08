@@ -87,6 +87,7 @@ class App:
         self._scan_now, self._quit = threading.Event(), False
         self._restart_job, self._hide_tip_shown, self._last_scan = None, False, None
         self.full_page = False  # dal telefono: mostra sulla TV la finestra intera invece del ritaglio
+        self._win_hwnd = 0  # finestra scelta: resta agganciata anche se il titolo cambia (navigazione)
         self.remote = None
         self._qr_win = None
 
@@ -407,6 +408,7 @@ class App:
         if self.cb_window.get() != self.cfg["window"]:
             self.cfg["wcrop"] = None  # il ritaglio vale solo per la finestra per cui è stato scelto
         self.cfg["window"] = self.cb_window.get()
+        self._win_hwnd = winutil.find_window(self.cfg["window"])
         self.v_mode.set("window")
         self.on_opt()
 
@@ -452,7 +454,7 @@ class App:
 
     def pick_wcrop(self):
         """Ritaglio dentro la finestra scelta: resta valido anche se la finestra viene spostata o coperta."""
-        hwnd = winutil.find_window(self.cfg["window"])
+        hwnd = self._window_hwnd()
         if not hwnd:
             self.show()
             messagebox.showinfo("TVCast", "Scegli prima una finestra aperta dall'elenco «Finestra».")
@@ -565,10 +567,21 @@ class App:
         w.focus_force()
 
     # api usata dal server del telecomando (chiamata da un altro thread: niente Tk qui)
+    def _window_hwnd(self):
+        """HWND della finestra scelta; se il titolo è cambiato (es. nuova pagina) lo aggiorna."""
+        h = self._win_hwnd
+        if not winutil.is_window(h):
+            h = self._win_hwnd = winutil.find_window(self.cfg["window"])
+        if h:
+            t = winutil.window_title(h)
+            if t and t != self.cfg["window"]:
+                self.cfg["window"] = t
+        return h
+
     def target_hwnd(self):
         c = self.cfg
         if c["mode"] == "window" and c["window"]:
-            return winutil.find_window(c["window"])
+            return self._window_hwnd()
         mons = self.monitors or winutil.monitors()
         m = mons[min(c["monitor"], len(mons) - 1)]
         if c["mode"] == "region" and c["region"]:
@@ -631,6 +644,8 @@ class App:
                                          "bitrate", "max_height", "encoder")}
         if self.full_page:
             opts["wcrop"] = None
+        if opts["mode"] == "window":
+            opts["hwnd"] = self._window_hwnd()
         threading.Thread(target=self.streamer.start, args=(tvs, opts), daemon=True).start()
 
     def _schedule_restart(self):

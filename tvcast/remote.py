@@ -34,6 +34,20 @@ class RemoteServer:
     def __init__(self, api, token, port=DEFAULT_PORT):
         self.api, self.token, self.port = api, token, port
         self.srv = None
+        self._links = None
+
+    @property
+    def links(self):
+        if self._links is None:
+            from .links import LinkReader
+            self._links = LinkReader()
+        return self._links
+
+    def list_links(self):
+        hwnd = self.api.target_hwnd()
+        if not hwnd:
+            raise RuntimeError("nessuna finestra da leggere")
+        return self.links.list_links(hwnd)
 
     def start(self):
         handler = _make_handler(self)
@@ -93,6 +107,12 @@ class RemoteServer:
                 winutil.press(VK["l"], VK["ctrl"], hwnd=hwnd)
                 winutil.type_text(text)
                 winutil.press(VK["enter"])
+        elif cmd == "link":
+            url = self.links.open(c["i"])
+            if url:  # il link non si lascia attivare: lo apro digitandone l'indirizzo
+                winutil.press(VK["l"], VK["ctrl"], hwnd=hwnd)
+                winutil.type_text(url)
+                winutil.press(VK["enter"])
         elif cmd == "type":
             winutil.type_text(str(c.get("text", "")), hwnd=hwnd)
         else:
@@ -143,6 +163,12 @@ def _make_handler(rs):
                 return self._send(200, jpg, "image/jpeg") if jpg else self._send(204, b"")
             if p == "state":
                 return self._send(200, json.dumps(rs.api.status()))
+            if p == "links":
+                try:
+                    return self._send(200, json.dumps({"ok": True, "links": rs.list_links()}))
+                except Exception as e:
+                    log.warning("Lettura link fallita: %s", e)
+                    return self._send(200, json.dumps({"ok": False, "error": str(e)}))
             self._send(404, "{}")
 
         def do_POST(self):
@@ -195,6 +221,17 @@ button.on{background:#2ecc71;color:#08130c;font-weight:600}
 form{display:flex;gap:8px;margin-top:4px}
 input{flex:1;min-width:0;border:0;border-radius:14px;padding:14px;font-size:16px;background:#2a2e36;color:#e8eaed}
 #err{color:#ff8a80;font-size:13px;min-height:16px;text-align:center}
+#lpanel{position:fixed;inset:0;background:#16181d;display:none;flex-direction:column;z-index:10}
+#lpanel.open{display:flex}
+#lhead{display:flex;gap:8px;padding:12px}
+#lhead input{flex:1}
+#lhead button{flex:0 0 52px}
+#linfo{font-size:12px;color:#9aa0a6;padding:0 14px 6px}
+#llist{flex:1;overflow-y:auto;padding:0 12px 20px;-webkit-overflow-scrolling:touch}
+.li{padding:12px 12px;border-radius:12px;background:#2a2e36;margin-bottom:6px}
+.li:active{background:#3a404b}
+.li b{display:block;font-weight:500;font-size:15px;line-height:1.3;word-break:break-word}
+.li small{display:block;color:#8ab4f8;font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style></head><body>
 <header><div class="dot" id="dot"></div><h1>TVCast</h1></header>
 <div id="msg">…</div>
@@ -202,6 +239,7 @@ input{flex:1;min-width:0;border:0;border-radius:14px;padding:14px;font-size:16px
   <button id="bstream" class="primary">▶ Avvia sulla TV</button>
   <button id="bfull">Sulla TV: solo player</button>
 </div>
+<div class="row"><button id="blinks">🔗 Link della pagina</button></div>
 <div id="shotwrap"><img id="shot" alt=""><div id="ring"></div></div>
 <div class="hint">Tocca l'immagine per cliccare · tieni premuto per il tasto destro</div>
 <div class="grid">
@@ -221,6 +259,11 @@ input{flex:1;min-width:0;border:0;border-radius:14px;padding:14px;font-size:16px
 <form id="furl"><input id="url" placeholder="Indirizzo o ricerca…" autocomplete="off" autocapitalize="off"><button class="primary" style="flex:0 0 80px">Vai</button></form>
 <form id="ftype"><input id="txt" placeholder="Scrivi testo nella pagina…" autocomplete="off"><button style="flex:0 0 80px">Scrivi</button></form>
 <div id="err"></div>
+<div id="lpanel">
+  <div id="lhead"><input id="lq" placeholder="Cerca tra i link…" autocomplete="off"><button id="lref">⟳</button><button id="lclose">✕</button></div>
+  <div id="linfo"></div>
+  <div id="llist"></div>
+</div>
 <script>
 const base = location.pathname.replace(/\/?$/, '/');
 const $ = id => document.getElementById(id);
@@ -272,7 +315,38 @@ async function poll() {
     $('bfull').textContent = state.full_page ? 'Sulla TV: pagina intera' : 'Sulla TV: solo player';
   } catch (e) { $('msg').textContent = 'PC non raggiungibile…'; }
 }
+// elenco link della pagina
+let links = [];
+function host(u) { try { const x = new URL(u); return x.host + x.pathname.replace(/\/$/, ''); } catch (e) { return u; } }
+function renderLinks() {
+  const q = $('lq').value.trim().toLowerCase();
+  const list = q ? links.filter(l => (l.text + ' ' + l.url).toLowerCase().includes(q)) : links;
+  $('linfo').textContent = list.length + ' link' + (q ? ' su ' + links.length : '') + ' · tocca per aprire';
+  const box = $('llist'); box.innerHTML = '';
+  list.forEach(l => {
+    const d = document.createElement('div'); d.className = 'li';
+    const b = document.createElement('b'); b.textContent = l.text;
+    const s = document.createElement('small'); s.textContent = host(l.url);
+    d.append(b, s);
+    d.onclick = () => { closeLinks(); cmd({cmd: 'link', i: l.i}); };
+    box.append(d);
+  });
+}
+async function loadLinks() {
+  $('linfo').textContent = 'Leggo i link della pagina…'; $('llist').innerHTML = '';
+  try {
+    const j = await (await fetch(base + 'links')).json();
+    if (!j.ok) { $('linfo').textContent = 'Errore: ' + j.error; return; }
+    links = j.links; renderLinks();
+  } catch (e) { $('linfo').textContent = 'PC non raggiungibile'; }
+}
+function closeLinks() { $('lpanel').classList.remove('open'); if (location.hash) history.replaceState(null, '', base); }
+$('blinks').onclick = () => { $('lpanel').classList.add('open'); $('lq').value = ''; loadLinks(); };
+$('lref').onclick = loadLinks;
+$('lclose').onclick = closeLinks;
+$('lq').oninput = renderLinks;
 setInterval(poll, 2000); poll(); refresh();
+if (location.hash === '#link') $('blinks').click();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); refresh(); } });
 </script>
 </body></html>
